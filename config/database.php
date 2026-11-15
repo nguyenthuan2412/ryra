@@ -33,7 +33,7 @@ return [
             'database' => env('DB_DATABASE', 'vietiso'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
-            'prefix' => 'default_',
+            'prefix' => '',
             'options' => [
                 \PDO::ATTR_TIMEOUT => 10,
                 \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
