@@ -4,7 +4,7 @@ use Ryra\Core\Messenger\Serialization\PhpSerializer;
 use PhpAmqpLib\Wire\AMQPTable;
 
 return [
-    'default' => 'database',
+    'default' => env('MESSENGER_CONNECTION', 'database'),
 
     'connections' => [
         'database' => [
@@ -18,7 +18,10 @@ return [
 
         'amqp' => [
             'driver' => 'amqp',
-            'queue' => env('AMQP_QUEUE', null),
+            'queue' => env('AMQP_QUEUE', 'default'),
+            // Số message một worker nhận trước = số message xử lý song song.
+            'prefetch' => 1,
+            'heartbeat' => (int) env('AMQP_HEARTBEAT', 60),
 
             'hosts' => [
                 [

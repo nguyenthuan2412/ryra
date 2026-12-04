@@ -313,8 +313,16 @@ class Http implements \Ryra\Core\Contracts\HttpClient\Http
         $configs = $this->configs;
         $handler = $this->chunkHandler;
 
-        $configs['write_func'] = static function ($client, string $data) use ($handler): void {
-            $handler($data);
+        // Handler trả về false = người gọi muốn dừng: đóng kết nối ngay để máy chủ ngừng gửi
+        // (với LLM: ngừng sinh token, ngừng tính tiền) thay vì đọc tiếp đến hết.
+        $configs['write_func'] = static function ($client, string $data) use ($handler) {
+            if ($handler($data) === false) {
+                $client->close();
+
+                return false;
+            }
+
+            return null;
         };
 
         // Stream có thể kéo dài hàng phút (LLM vừa suy nghĩ vừa sinh token).

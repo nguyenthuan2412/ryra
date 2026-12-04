@@ -14,6 +14,7 @@ use Ryra\Core\Support\Facade;
  * @method static mixed increment(string $key, $amount = 1)
  * @method static mixed decrement(string $key, $amount = 1)
  * @method static void flush()
+ * @method static string token(string $key = '_token')
  * @method static string regenerateToken()
  * @method static SessionHandlerInterface getHandler()
  * @method static bool isStarted()

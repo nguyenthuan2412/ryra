@@ -12,8 +12,6 @@ require __DIR__ . '/core/constants.php';
 require __DIR__ . '/core/functions.php';
 require __DIR__ . '/vendor/autoload.php';
 
-\ini_set('memory_limit', '512M');
-
 $status = App::getInstance()
     ->setBasePath(__DIR__)
     ->withMiddleware(static function (MiddlewareCollection $middlewares): void {

@@ -29,6 +29,9 @@ class ClaudeDriver extends AbstractDriver
 
     protected const DEFAULT_BASE_URL = 'https://api.anthropic.com/v1';
 
+    /** Khoá metadata của ToolCall giữ các khối thinking cần gửi trả ở lượt sau. */
+    protected const THINKING_META = 'claude_thinking';
+
     /**
      * Các dòng model đã bỏ tham số sampling: gửi temperature/top_p sẽ bị trả về 400.
      * Muốn điều chỉnh hành vi thì dùng prompt và effort thay thế.
@@ -143,6 +146,7 @@ class ClaudeDriver extends AbstractDriver
     {
         $text = '';
         $toolCalls = [];
+        $thinking = [];
 
         foreach ($body['content'] ?? [] as $block) {
             match ($block['type'] ?? '') {
@@ -151,8 +155,11 @@ class ClaudeDriver extends AbstractDriver
                     $block['id'] ?? '',
                     $block['name'] ?? '',
                     (array) ($block['input'] ?? []),
+                    // Có thinking mà gọi tool: Anthropic bắt gửi lại khối thinking (kèm signature) ở lượt sau.
+                    $toolCalls === [] && $thinking !== [] ? [self::THINKING_META => $thinking] : [],
                 ),
-                // Khối thinking không phải nội dung trả lời, bỏ qua.
+                // Khối thinking không phải nội dung trả lời, chỉ giữ lại để gửi trả khi có gọi tool.
+                'thinking', 'redacted_thinking' => $thinking[] = $block,
                 default => null,
             };
         }
@@ -181,11 +188,18 @@ class ClaudeDriver extends AbstractDriver
                 $block = $data['content_block'] ?? [];
 
                 if (($block['type'] ?? '') === 'tool_use') {
+                    // Khối thinking luôn đứng trước tool_use: gắn vào tool call đầu tiên để gửi trả ở lượt sau.
+                    $thinking = $state->takeBlocks();
                     $state->openToolCall(
                         $data['index'] ?? 0,
                         $block['id'] ?? '',
                         $block['name'] ?? '',
+                        $thinking !== [] ? [self::THINKING_META => $thinking] : [],
                     );
+                }
+
+                if (in_array($block['type'] ?? '', ['thinking', 'redacted_thinking'], true)) {
+                    $state->openBlock($data['index'] ?? 0, $block);
                 }
                 break;
 
@@ -195,6 +209,14 @@ class ClaudeDriver extends AbstractDriver
                 if (($delta['type'] ?? '') === 'text_delta' && ($delta['text'] ?? '') !== '') {
                     $state->appendText($delta['text']);
                     yield StreamChunk::delta($delta['text'], $data);
+                }
+
+                if (($delta['type'] ?? '') === 'thinking_delta') {
+                    $state->appendToBlock($data['index'] ?? 0, 'thinking', (string) ($delta['thinking'] ?? ''));
+                }
+
+                if (($delta['type'] ?? '') === 'signature_delta') {
+                    $state->appendToBlock($data['index'] ?? 0, 'signature', (string) ($delta['signature'] ?? ''));
                 }
 
                 if (($delta['type'] ?? '') === 'input_json_delta') {
@@ -298,7 +320,8 @@ class ClaudeDriver extends AbstractDriver
         }
 
         if ($message instanceof AssistantMessage) {
-            $content = [];
+            // Khối thinking của lượt gọi tool phải đứng đầu, nguyên vẹn (kèm signature).
+            $content = array_values((array) ($message->toolCalls[0]->metadata[self::THINKING_META] ?? []));
 
             if ($message->content !== '') {
                 $content[] = ['type' => 'text', 'text' => $message->content];

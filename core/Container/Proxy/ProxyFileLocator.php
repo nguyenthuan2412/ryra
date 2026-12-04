@@ -56,7 +56,12 @@ class ProxyFileLocator
 
         foreach (\glob($oldPattern) ?: [] as $old) {
             if ($old !== $file) {
-                @\unlink($old);
+                // Nhiều tiến trình khởi động cùng lúc (server + các worker) cùng dọn proxy cũ: file có thể vừa bị
+                // tiến trình khác xoá. Error handler của core ném lỗi cả khi có "@" -> phải bắt riêng.
+                try {
+                    @\unlink($old);
+                } catch (\ErrorException) {
+                }
             }
         }
 

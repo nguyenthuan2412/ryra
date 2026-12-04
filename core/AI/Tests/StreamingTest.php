@@ -102,6 +102,53 @@ class StreamingTest extends TestCase
         $this->assertSame(100, $last->usage->cacheReadTokens);
     }
 
+    public function test_claude_stream_giu_khoi_thinking_de_gui_tra_khi_goi_tool(): void
+    {
+        $raw = <<<SSE
+        event: content_block_start
+        data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Cần tra "}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"thời tiết."}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig123"}}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"get_weather"}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{}"}}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_2","name":"get_weather"}}
+
+        event: message_delta
+        data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":9}}
+
+        SSE;
+
+        $driver = new ClaudeDriver(
+            ['api_key' => 'k', 'model' => 'claude-opus-5'],
+            new FakeTransport(FakeTransport::eventsFrom($raw)),
+        );
+
+        $last = null;
+        foreach ($driver->stream(Prompt::of('Thời tiết?')) as $chunk) {
+            $last = $chunk;
+        }
+
+        $this->assertSame(
+            [['type' => 'thinking', 'thinking' => 'Cần tra thời tiết.', 'signature' => 'sig123']],
+            $last->toolCalls[0]->metadata['claude_thinking'],
+        );
+        // Chỉ gắn vào tool call đầu, không lặp lại ở các tool call sau.
+        $this->assertSame([], $last->toolCalls[1]->metadata);
+    }
+
     public function test_openai_stream_gom_tool_call_theo_index(): void
     {
         $raw = <<<SSE

@@ -2,6 +2,7 @@
 
 namespace Ryra\Core\Auth\Middleware;
 
+use Ryra\Core\App;
 use Ryra\Core\Auth\AuthManager;
 use Ryra\Core\Http\Request;
 use Ryra\Core\Http\Response;
@@ -15,6 +16,9 @@ use Ryra\Core\Http\Response;
  *     {
  *         protected ?string $guard = 'admin';
  *     }
+ *
+ * RouteDispatcher dùng lại một instance middleware cho mọi request của worker, nên
+ * AuthManager (scoped theo request) phải lấy lại ở mỗi lần handle(), không giữ trong property.
  */
 class Authenticate
 {
@@ -23,14 +27,14 @@ class Authenticate
      */
     protected ?string $guard = null;
 
-    public function __construct(protected AuthManager $auth) {}
-
     public function handle(Request $request, callable $next): Response
     {
-        $this->auth->guard($this->guard)->authenticate();
+        /** @var AuthManager $auth */
+        $auth = App::service('auth');
+        $auth->guard($this->guard)->authenticate();
 
         // Các đoạn code phía sau chỉ cần gọi auth() là ra đúng guard này.
-        $this->auth->shouldUse($this->guard);
+        $auth->shouldUse($this->guard);
 
         return $next($request);
     }

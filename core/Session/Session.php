@@ -144,7 +144,10 @@ class Session
 
     public function getOldInput(?string $field = null, mixed $default = null): mixed
     {
-        return Arr::get($this->get('_old_input') ?? [], $field, $default);
+        $old = $this->get('_old_input') ?? [];
+
+        // Không truyền tên ô: trả toàn bộ dữ liệu cũ (Arr::get không nhận khoá null).
+        return $field === null ? $old : Arr::get($old, $field, $default);
     }
 
     public function flashInput(array $value): void
@@ -170,14 +173,97 @@ class Session
         $this->attributes = [];
     }
 
+    /**
+     * Bản dữ liệu đọc từ handler lúc bắt đầu request (để biết request này đã đổi những key nào).
+     */
+    protected array $loadedAttributes = [];
+
+    /**
+     * Đọc phải dữ liệu hỏng (thường do đọc trúng lúc request khác đang ghi): không ghi lại để khỏi xoá phiên.
+     */
+    protected bool $readCorrupt = false;
+
     public function save(): void
     {
         $this->forget('_flash.old');
         $this->forget('_errors.old');
-        $this->handler->write($this->getId(), $this->prepareForStorage(
-            $this->serialization === 'json' ? json_encode($this->attributes) : serialize($this->attributes)
-        ));
         $this->started = false;
+
+        if ($this->readCorrupt) {
+            return;
+        }
+
+        // Trộn thay đổi: đọc lại bản mới nhất rồi chỉ áp các key request này đã đổi. Nhờ vậy một request
+        // dài (vd gọi AI hàng chục giây) không ghi đè bản cũ lên thay đổi của các request khác trong lúc đó.
+        [$latest, $raw] = $this->readLatest();
+        if ($latest === null) {
+            return;
+        }
+
+        foreach (array_unique([...array_keys($this->loadedAttributes), ...array_keys($this->attributes)]) as $key) {
+            $had = array_key_exists($key, $this->loadedAttributes);
+            $has = array_key_exists($key, $this->attributes);
+            if ($had && !$has) {
+                unset($latest[$key]);
+            } elseif ($has && (!$had || $this->loadedAttributes[$key] !== $this->attributes[$key])) {
+                $latest[$key] = $this->attributes[$key];
+            }
+        }
+
+        $payload = $this->prepareForStorage(
+            $this->serialization === 'json' ? json_encode($latest) : serialize($latest)
+        );
+        if ($payload !== $raw) {
+            $this->handler->write($this->getId(), $payload);
+        }
+        $this->attributes = $latest;
+        $this->loadedAttributes = $latest;
+    }
+
+    /**
+     * @return array{0: ?array, 1: ?string} [dữ liệu, chuỗi thô]; dữ liệu null nếu đọc hỏng.
+     */
+    protected function readLatest(): array
+    {
+        for ($attempt = 0; $attempt < 4; $attempt++) {
+            $raw = $this->handler->read($this->getId());
+            if (!$raw) {
+                return [[], null];
+            }
+            // Bộ xử lý lỗi của framework đổi cả lỗi bị @ thành exception: phải bắt bằng try/catch.
+            try {
+                $data = $this->serialization === 'json'
+                    ? json_decode($this->prepareForUnserialize($raw), true)
+                    : unserialize($this->prepareForUnserialize($raw));
+            } catch (\Throwable) {
+                $data = null;
+            }
+            if (is_array($data)) {
+                return [$data, $raw];
+            }
+            usleep(25_000);
+        }
+
+        return [null, null];
+    }
+
+    /**
+     * Token CSRF ổn định của phiên: sinh một lần rồi giữ nguyên cho tới lần rotate.
+     *
+     * Dùng cho meta tag / header X-CSRF-Token (trang gọi fetch nhiều lần, nhiều form trên cùng
+     * trang), khác regenerateToken() - token đó chỉ sống trong flash của một request nên gọi
+     * lần thứ hai là token lần trước hết hiệu lực.
+     */
+    public function token(string $key = '_token'): string
+    {
+        $token = $this->get($key);
+
+        if (!is_string($token) || $token === '') {
+            $token = $this->randomString();
+            $this->put($key, $token);
+        }
+
+        return $token;
     }
 
     /**
@@ -186,6 +272,8 @@ class Session
     public function regenerateToken(): string
     {
         $token = $this->randomString();
+        // Ghi vào dữ liệu phiên để VerifyCsrfToken đối chiếu được, đồng thời giữ flash như cũ.
+        $this->put('_token', $token);
         $this->flash('_token', $token);
         return $token;
     }
@@ -212,19 +300,15 @@ class Session
      */
     protected function readFromHandler(): array
     {
-        if ($data = $this->handler->read($this->getId())) {
-            if ($this->serialization === 'json') {
-                $data = json_decode($this->prepareForUnserialize($data), true);
-            } else {
-                $data = unserialize($this->prepareForUnserialize($data));
-            }
-
-            if ($data !== false && is_array($data)) {
-                return $data;
-            }
+        [$data] = $this->readLatest();
+        if ($data === null) {
+            // Thử lại vẫn hỏng: dùng session trống cho request này nhưng không ghi đè lên file.
+            $this->readCorrupt = true;
+            return [];
         }
+        $this->loadedAttributes = $data;
 
-        return [];
+        return $data;
     }
 
     /**

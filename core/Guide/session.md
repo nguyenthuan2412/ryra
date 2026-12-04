@@ -30,7 +30,7 @@ File [config/session.php](../../config/session.php):
 ```dotenv
 SESSION_DRIVER=file          # file | database | null
 SESSION_LIFETIME=120         # số phút
-SESSION_COOKIE=vietiso_session
+SESSION_COOKIE=ryra_session
 SESSION_SECURE_COOKIE=true   # bật khi chạy HTTPS
 SESSION_SAME_SITE=lax
 ```

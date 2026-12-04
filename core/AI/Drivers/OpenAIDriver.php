@@ -161,6 +161,12 @@ class OpenAIDriver extends AbstractDriver
 
         $delta = $choice['delta'] ?? [];
 
+        // Model có chế độ suy nghĩ (DeepSeek, các API tương thích): reasoning_content đi riêng, không thuộc câu trả lời.
+        $thinking = $delta['reasoning_content'] ?? $delta['reasoning'] ?? null;
+        if (is_string($thinking) && $thinking !== '') {
+            yield StreamChunk::reasoning($thinking, $data);
+        }
+
         if (($delta['content'] ?? '') !== '' && $delta['content'] !== null) {
             $state->appendText($delta['content']);
             yield StreamChunk::delta($delta['content'], $data);

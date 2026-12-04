@@ -12,6 +12,9 @@ class DatabaseSessionHandler implements \Ryra\Core\Contracts\Session\SessionHand
 {
     protected bool $exists = false;
 
+    /** Bảng đã được đảm bảo tồn tại trong worker này chưa (chỉ CREATE TABLE 1 lần/worker). */
+    protected static array $ensured = [];
+
     public function __construct(
         protected Connection $connection,
         protected string $table,
@@ -31,6 +34,7 @@ class DatabaseSessionHandler implements \Ryra\Core\Contracts\Session\SessionHand
 
     public function read(string $sessionId): string|false
     {
+        $this->ensureTable();
         $session = $this->getQuery()->find($sessionId);
         if (is_null($session)) {
             return '';
@@ -144,6 +148,40 @@ class DatabaseSessionHandler implements \Ryra\Core\Contracts\Session\SessionHand
     protected function userAgent(): string
     {
         return substr((string) $this->app->get('request')->header('User-Agent'), 0, 500);
+    }
+
+    /**
+     * Tự tạo bảng session nếu chưa có (giống CREATE TABLE IF NOT EXISTS của Installer) để driver DB
+     * dùng được ngay cả khi chưa chạy builder:install. Chỉ chạy 1 lần / worker / bảng.
+     */
+    protected function ensureTable(): void
+    {
+        $table = $this->tableName();
+        $key = ($this->connection->getPrefix() ?? '') . '|' . $table;
+        if (isset(self::$ensured[$key])) {
+            return;
+        }
+
+        $this->connection->statement(
+            "CREATE TABLE IF NOT EXISTS `{$table}` (
+                `id` VARCHAR(191) NOT NULL,
+                `payload` LONGTEXT NOT NULL,
+                `last_activity` INT NOT NULL,
+                `ip_address` VARCHAR(45) NOT NULL,
+                `user_agent` VARCHAR(500) NOT NULL,
+                PRIMARY KEY (`id`),
+                KEY `idx_sessions_last_activity` (`last_activity`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+        self::$ensured[$key] = true;
+    }
+
+    /** Tên bảng đã áp prefix của connection; chỉ cho ký tự an toàn (config tin cậy). */
+    protected function tableName(): string
+    {
+        $table = ($this->connection->getPrefix() ?? '') . $this->table;
+
+        return preg_match('/^[A-Za-z0-9_]+$/', $table) ? $table : 'sessions';
     }
 
     protected function getQuery(): Builder

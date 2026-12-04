@@ -21,6 +21,13 @@ class StreamState
 
     protected string $text = '';
 
+    /**
+     * Khối nội dung phụ phải gửi trả nguyên vẹn ở lượt sau (vd. thinking + signature của Claude khi gọi tool).
+     *
+     * @var array<int|string, array<string, mixed>>
+     */
+    protected array $blocks = [];
+
     protected ?FinishReason $finishReason = null;
 
     protected Usage $usage;
@@ -85,6 +92,37 @@ class StreamState
         }
 
         return $this;
+    }
+
+    /**
+     * @param array<string, mixed> $block
+     */
+    public function openBlock(int|string $index, array $block): static
+    {
+        $this->blocks[$index] = $block;
+        return $this;
+    }
+
+    public function appendToBlock(int|string $index, string $field, string $partial): static
+    {
+        if (isset($this->blocks[$index])) {
+            $this->blocks[$index][$field] = ($this->blocks[$index][$field] ?? '') . $partial;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Lấy các khối đã gom (theo thứ tự) và xoá khỏi state.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function takeBlocks(): array
+    {
+        $blocks = array_values($this->blocks);
+        $this->blocks = [];
+
+        return $blocks;
     }
 
     public function usage(Usage $usage): static

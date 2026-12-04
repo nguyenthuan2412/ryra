@@ -136,10 +136,10 @@ class Request
     {
         $request = $this->swooleRequest?->post ?? [];
 
-        if ($this->swooleRequest !== null && $this->header('content-type') === 'application/json') {
+        if ($this->swooleRequest !== null && self::isJsonType($this->header('content-type'))) {
             $this->rawContent = (string) $this->swooleRequest->rawContent();
-            if ($this->rawContent !== '' && json_validate($this->rawContent)) {
-                $request = array_merge($request, json_decode($this->rawContent, true));
+            if ($this->rawContent !== '' && json_validate($this->rawContent) && is_array($json = json_decode($this->rawContent, true))) {
+                $request = array_merge($request, $json);
             }
         }
 
@@ -166,7 +166,13 @@ class Request
         }
 
         return !empty($this->swooleRequest?->post)
-            || ($this->swooleRequest?->header['content-type'] ?? null) === 'application/json';
+            || self::isJsonType($this->swooleRequest?->header['content-type'] ?? null);
+    }
+
+    /** "application/json", kể cả có tham số ("application/json; charset=UTF-8") - cổng thanh toán, webhook hay gửi kiểu này. */
+    private static function isJsonType(?string $contentType): bool
+    {
+        return $contentType !== null && strtolower(trim(explode(';', $contentType)[0])) === 'application/json';
     }
 
     public function setSession(Session $session): void

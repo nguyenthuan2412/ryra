@@ -4,6 +4,7 @@ return [
     \Ryra\Core\Environment\EnvironmentServiceProvider::class,
     \Ryra\Core\Config\ConfigServiceProvider::class,
     \Ryra\Core\Translation\TranslationServiceProvider::class,
+    \Ryra\Core\Encrypter\EncryptionServiceProvider::class,
     \Ryra\Core\Date\DateServiceProvider::class,
     \Ryra\Core\Hashing\HashServiceProvider::class,
     \Ryra\Core\Log\LogServiceProvider::class,

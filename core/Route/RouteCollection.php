@@ -46,6 +46,10 @@ class RouteCollection extends RouteCollector implements RouteCollectionInterfade
 
     public function addRoute($httpMethod, $uri, $route): void
     {
+        // Prefix rỗng + uri '/' sẽ thành chuỗi rỗng, FastRoute không khớp được trang gốc.
+        if ($this->currentGroupPrefix . $uri === '') {
+            $uri = '/';
+        }
         $fullUri = $this->currentGroupPrefix . $uri;
 
         foreach ((array) $httpMethod as $method) {

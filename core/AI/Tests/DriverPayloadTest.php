@@ -253,6 +253,25 @@ class DriverPayloadTest extends TestCase
         $this->assertArrayNotHasKey('thinkingConfig', $payload['generationConfig'] ?? []);
     }
 
+    public function test_claude_gui_tra_khoi_thinking_truoc_tool_use(): void
+    {
+        $driver = new ClaudeDriver(['api_key' => 'k', 'model' => 'claude-opus-5']);
+        $thinking = ['type' => 'thinking', 'thinking' => 'Cần tra.', 'signature' => 'sig123'];
+
+        $prompt = Prompt::make()
+            ->user('Thời tiết Huế?')
+            ->assistant('Để tôi tra.', [new ToolCall('t1', 'get_weather', ['city' => 'Hue'], ['claude_thinking' => [$thinking]])])
+            ->toolResult('t1', 'get_weather', '30 do');
+
+        $payload = $this->payload($driver, $prompt, ChatOptions::make());
+
+        // Bật thinking mà thiếu khối thinking trước tool_use thì Anthropic trả về 400.
+        $content = $payload['messages'][1]['content'];
+        $this->assertSame($thinking, $content[0]);
+        $this->assertSame('text', $content[1]['type']);
+        $this->assertSame('tool_use', $content[2]['type']);
+    }
+
     public function test_gemini_gui_tra_thought_signature_cua_tool_call(): void
     {
         $driver = new GeminiDriver(['api_key' => 'k', 'model' => 'gemini-3.6-flash']);

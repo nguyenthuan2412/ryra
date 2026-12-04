@@ -216,6 +216,7 @@ class App extends Container
     public function start(): int
     {
         $this->bootServiceProviders();
+        $this->applyIniSettings();
         $this->registerGlobalMiddlewares();
         return $this->get('console')->run();
     }
@@ -235,6 +236,15 @@ class App extends Container
     {
         if (!empty($callback = $this->withMiddleware)) {
             $callback($this->get('middleware.collection'));
+        }
+    }
+
+    protected function applyIniSettings(): void
+    {
+        $iniSettings = \config('app.ini_settings', []);
+        foreach ($iniSettings as $key => $value) {
+            echo "Setting ini: $key = $value\n";
+            \ini_set($key, $value);
         }
     }
 

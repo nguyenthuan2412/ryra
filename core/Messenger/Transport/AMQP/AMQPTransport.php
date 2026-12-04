@@ -2,53 +2,65 @@
 
 namespace Ryra\Core\Messenger\Transport\AMQP;
 
-use Ryra\Core\Messenger\Serialization\SerializerInterface;
-use Ryra\Core\Messenger\Transport\TransportInterface;
 use Ryra\Core\Messenger\Envelope;
-use PhpAmqpLib\Channel\AMQPChannel;
+use Ryra\Core\Messenger\Serialization\SerializerInterface;
+use Ryra\Core\Messenger\Transport\ConsumableTransportInterface;
 
-class AMQPTransport implements TransportInterface
+class AMQPTransport implements ConsumableTransportInterface
 {
     protected Connection $connection;
 
-    protected AMQPChannel $channel;
+    protected ?AMQPReceiver $receiver = null;
 
-    protected AMQPReceiver $receiver;
-
-    protected AMQPSender $sender;
+    protected ?AMQPSender $sender = null;
 
     public function __construct(array $config, protected SerializerInterface $serializer)
     {
         $this->connection = new Connection(new AMQPConfig($config));
     }
 
-    public function get(): iterable
+    public function get(array $queues = []): ?Envelope
     {
-        return $this->getReceiver()->get();
+        return $this->getReceiver()->get($queues);
+    }
+
+    public function consume(array $queues, callable $handle, ?callable $onTick = null, ?callable $shouldStop = null, ?int $prefetch = null): void
+    {
+        $this->getReceiver()->consume($queues, $handle, $onTick, $shouldStop, $prefetch);
     }
 
     public function ack(Envelope $envelope): void
     {
-        return $this->getReceiver()->ack($envelope);
+        $this->getReceiver()->ack($envelope);
     }
 
     public function reject(Envelope $envelope): void
     {
-        return $this->getReceiver()->reject($envelope);
+        $this->getReceiver()->reject($envelope);
     }
 
-    public function send(Envelope $envelope): void
+    public function requeue(Envelope $envelope): void
     {
-        $this->getSender()->send($envelope);
+        $this->getReceiver()->requeue($envelope);
     }
 
-    private function getReceiver(): AmqpReceiver
+    public function send(Envelope $envelope): Envelope
     {
-        return $this->receiver ??= new AmqpReceiver($this->connection, $this->serializer);
+        return $this->getSender()->send($envelope);
     }
 
-    private function getSender(): AmqpSender
+    public function close(): void
     {
-        return $this->sender ??= new AmqpSender($this->connection, $this->serializer);
+        $this->connection->close();
+    }
+
+    private function getReceiver(): AMQPReceiver
+    {
+        return $this->receiver ??= new AMQPReceiver($this->connection, $this->serializer);
+    }
+
+    private function getSender(): AMQPSender
+    {
+        return $this->sender ??= new AMQPSender($this->connection, $this->serializer);
     }
 }

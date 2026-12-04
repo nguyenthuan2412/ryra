@@ -32,7 +32,25 @@ class FileSessionHandler implements \Ryra\Core\Contracts\Session\SessionHandler
 
     public function write(string $sessionId, string $data): bool
     {
-        return (bool) file_put_contents(join_paths($this->path, $sessionId), $data, LOCK_EX);
+        // Ghi ra file tạm rồi rename (atomic): request khác đọc song song sẽ thấy
+        // bản cũ hoặc bản mới, không bao giờ đọc phải file rỗng đang ghi dở.
+        if (!is_dir($this->path)) {
+            @mkdir($this->path, 0775, true);
+        }
+
+        $path = join_paths($this->path, $sessionId);
+        $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+
+        if (file_put_contents($tmp, $data) === false) {
+            return false;
+        }
+
+        if (!rename($tmp, $path)) {
+            @unlink($tmp);
+            return false;
+        }
+
+        return true;
     }
 
     public function destroy(string $sessionId): bool

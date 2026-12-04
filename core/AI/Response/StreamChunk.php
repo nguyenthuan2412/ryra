@@ -18,11 +18,19 @@ class StreamChunk implements Arrayable, Stringable
         public readonly ?Usage $usage = null,
         public readonly ?FinishReason $finishReason = null,
         public readonly array $raw = [],
+        // Phần "suy nghĩ" của model có chế độ thinking (DeepSeek reasoning_content...): không nằm trong text,
+        // nhưng vẫn tính vào giới hạn output - để người gọi theo dõi / ngắt khi suy nghĩ quá dài.
+        public readonly string $reasoning = '',
     ) {}
 
     public static function delta(string $text, array $raw = []): static
     {
         return new static($text, raw: $raw);
+    }
+
+    public static function reasoning(string $reasoning, array $raw = []): static
+    {
+        return new static('', raw: $raw, reasoning: $reasoning);
     }
 
     public static function last(

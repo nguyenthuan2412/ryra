@@ -142,6 +142,10 @@ class Transport
      * Trong coroutine ta chạy request ở một coroutine riêng và bắc cầu qua Channel,
      * nhờ vậy caller nhận token theo thời gian thực thay vì đợi hết response.
      *
+     * Ngắt giữa chừng: caller chỉ cần thôi đọc (break khỏi vòng lặp / bỏ generator). Khối finally báo dừng
+     * và đóng Channel; coroutine bên kia ngừng đẩy và ĐÓNG KẾT NỐI HTTP - nhà cung cấp ngừng sinh token
+     * (không tính tiền tiếp), không có coroutine nào bị treo chờ Channel đầy.
+     *
      * @param  array<string, string> $headers
      * @param  array<string, mixed>  $body
      * @return Generator<int, SseEvent>
@@ -154,32 +158,50 @@ class Transport
         }
 
         $channel = new Channel($this->channelSize);
+        $stopped = false;
 
-        Coroutine::create(function () use ($channel, $url, $headers, $body): void {
+        Coroutine::create(function () use ($channel, $url, $headers, $body, &$stopped): void {
             try {
-                $this->pump($url, $headers, $body, static function (SseEvent $event) use ($channel): void {
-                    $channel->push($event);
+                $this->pump($url, $headers, $body, static function (SseEvent $event) use ($channel, &$stopped): bool {
+                    // Consumer đã thôi đọc (Channel đóng -> push trả false): báo pump đóng kết nối.
+                    if ($stopped || !$channel->push($event)) {
+                        $stopped = true;
+
+                        return false;
+                    }
+
+                    return true;
                 });
             } catch (Throwable $e) {
-                $channel->push($e);
+                if (!$stopped) {
+                    $channel->push($e);
+                }
             } finally {
                 // Terminator: báo cho consumer biết producer đã kết thúc.
-                $channel->push(null);
+                if (!$stopped) {
+                    $channel->push(null);
+                }
             }
         });
 
-        while (true) {
-            $item = $channel->pop();
+        try {
+            while (true) {
+                $item = $channel->pop();
 
-            if ($item === null || $item === false) {
-                break;
+                if ($item === null || $item === false) {
+                    break;
+                }
+
+                if ($item instanceof Throwable) {
+                    throw $item;
+                }
+
+                yield $item;
             }
-
-            if ($item instanceof Throwable) {
-                throw $item;
-            }
-
-            yield $item;
+        } finally {
+            // Chạy cả khi consumer bỏ ngang generator: dừng producer + giải phóng Channel.
+            $stopped = true;
+            $channel->close();
         }
     }
 
@@ -188,12 +210,13 @@ class Transport
      *
      * @param array<string, string>   $headers
      * @param array<string, mixed>    $body
-     * @param callable(SseEvent):void $onEvent
+     * @param callable(SseEvent):(bool|void) $onEvent trả false để dừng (đóng kết nối).
      */
     protected function pump(string $url, array $headers, array $body, callable $onEvent): void
     {
         $parser = new SseParser();
         $errorBody = '';
+        $stopped = false;
 
         // Khi đọc theo chunk, Swoole trả về byte thô và không tự giải nén.
         // Yêu cầu server gửi nguyên bản để parse SSE và thông báo lỗi không bị hỏng.
@@ -201,17 +224,30 @@ class Transport
 
         $response = $this->client($headers)->stream(
             $url,
-            static function (string $chunk) use ($parser, $onEvent, &$errorBody): void {
+            static function (string $chunk) use ($parser, $onEvent, &$errorBody, &$stopped): bool {
+                if ($stopped) {
+                    return false;
+                }
                 if (strlen($errorBody) < static::ERROR_BODY_LIMIT) {
                     $errorBody .= $chunk;
                 }
 
                 foreach ($parser->push($chunk) as $event) {
-                    $onEvent($event);
+                    if ($onEvent($event) === false) {
+                        $stopped = true;
+
+                        return false; // HttpClient đóng kết nối
+                    }
                 }
+
+                return true;
             },
             $body,
         );
+
+        if ($stopped) {
+            return; // người gọi chủ động dừng: không phải lỗi
+        }
 
         if ($response->failed()) {
             throw ProviderException::fromResponse(
