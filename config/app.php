@@ -174,5 +174,9 @@ return [
     // Cấu hình các proxies tin cậy
     'trusted_proxies' => [
         '127.0.0.1'
+    ],
+
+    'ini_settings' => [
+        'memory_limit' => '512M',
     ]
 ];

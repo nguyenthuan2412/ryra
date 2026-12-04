@@ -2,10 +2,10 @@
 
 namespace Ryra\Core;
 
-use Ryra\Core\Container\Container;
-use Ryra\Core\Container\Proxy\ProxyManager;
 use Ryra\Core\Container\AOP\AopProxyManager;
 use Ryra\Core\Container\AOP\AspectCollector;
+use Ryra\Core\Container\Proxy\ProxyManager;
+use Ryra\Core\Container\Container;
 use Closure;
 
 class App extends Container
@@ -243,7 +243,6 @@ class App extends Container
     {
         $iniSettings = \config('app.ini_settings', []);
         foreach ($iniSettings as $key => $value) {
-            echo "Setting ini: $key = $value\n";
             \ini_set($key, $value);
         }
     }
