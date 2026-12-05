@@ -60,7 +60,7 @@ cp .env.example .env
 docker compose up -d --build
 docker exec -it ryra bash            # vào container
 composer install
-php ryra start:serve
+php ryra serve
 ```
 
 Container mở cổng `9090`, nên đặt `APP_PORT=9090` trong `.env`.
@@ -122,10 +122,10 @@ Các tích hợp khác (S3/MinIO, RabbitMQ, Elasticsearch, ...) có biến riên
 
 ```bash
 # Khởi động server
-php ryra start:serve
+php ryra serve
 
 # Chế độ dev: tự reload khi sửa file
-php ryra start:serve --watch    # hoặc -W
+php ryra serve --watch    # hoặc -W
 ```
 
 Mở trình duyệt tại `http://localhost:<APP_PORT>/example` để xem module mẫu.
@@ -257,7 +257,7 @@ class StoreBookDTO extends ValidatedDTO
 **Bước 5. Khởi động lại server và gọi thử**
 
 ```bash
-php ryra start:serve
+php ryra serve
 curl http://localhost:9090/api/books
 curl -X POST http://localhost:9090/api/books \
   -H 'Content-Type: application/json' -H 'Accept: application/json' \
@@ -276,7 +276,7 @@ Chạy `php ryra list` để xem toàn bộ lệnh.
 
 | Lệnh | Mô tả |
 |------|-------|
-| `php ryra start:serve [-W]` | Khởi động server (`-W` / `--watch`: tự reload khi sửa file) |
+| `php ryra serve [-W]` | Khởi động server (`-W` / `--watch`: tự reload khi sửa file) |
 | `php ryra gen:module <tên>` | Tạo module mới |
 | `php ryra gen:controller <tên> --module=<m>` | Tạo controller |
 | `php ryra gen:dto <tên> --module=<m>` | Tạo ValidatedDTO |

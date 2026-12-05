@@ -11,7 +11,7 @@ use Ryra\Core\Console\Command;
 use Ryra\Core\App;
 
 #[AsCommand(
-    name: 'start:serve',
+    name: 'serve',
     description: 'Khởi tạo server application'
 )]
 class StartServerCommand extends Command

@@ -21,7 +21,7 @@ class ModuleServiceProvider extends ServiceProvider
     public function boot(): void
     {
         global $argv;
-        if (!empty($argv[1]) && $argv[1] == 'start:serve') {
+        if (!empty($argv[1]) && $argv[1] == 'serve') {
             return;
         }
 
