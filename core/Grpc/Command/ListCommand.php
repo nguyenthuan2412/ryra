@@ -4,10 +4,8 @@ namespace Ryra\Core\Grpc\Command;
 
 use Ryra\Core\Container\Inject;
 use Ryra\Core\Grpc\Server\ServiceRegistry;
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
+use Ryra\Core\Console\Attributes\AsCommand;
+use Ryra\Core\Console\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(name: 'grpc:list', description: 'Liệt kê các rpc đã đăng ký')]
@@ -16,7 +14,7 @@ class ListCommand extends Command
     #[Inject('grpc.registry')]
     protected ServiceRegistry $registry;
 
-    public function __invoke(InputInterface $input, OutputInterface $output): int
+    public function handle(): void
     {
         $rows = [];
         foreach ($this->registry->all() as $service) {
@@ -30,7 +28,7 @@ class ListCommand extends Command
                 $rows[] = [$service->path($method), $type, $service->class . '::' . $method->phpMethod];
             }
         }
-        (new SymfonyStyle($input, $output))->table(['Path', 'Type', 'Handler'], $rows);
-        return Command::SUCCESS;
+
+        $this->table(['Path', 'Type', 'Handler'], $rows);
     }
 }

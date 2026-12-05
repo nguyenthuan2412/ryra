@@ -4,13 +4,10 @@ namespace Ryra\Core\Grpc\Command;
 
 use Ryra\Core\Grpc\Proto\DtoGenerator;
 use Ryra\Core\Support\Str;
-use Symfony\Component\Console\Attribute\Argument;
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Style\SymfonyStyle;
+use Ryra\Core\Console\Attributes\AsCommand;
+use Ryra\Core\Console\Attributes\Option;
+use Ryra\Core\Console\Attributes\Argument;
+use Ryra\Core\Console\Command;
 
 #[AsCommand(
     name: 'grpc:dto',
@@ -18,44 +15,58 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 )]
 class DtoCommand extends Command
 {
-    public function __invoke(
-        InputInterface $input,
-        OutputInterface $output,
-        #[Argument('File .proto (các file import sẽ được sinh kèm)')] array $files,
-        #[Option('Module chứa class sinh ra, vd Billing => Ryra\Modules\Billing\Grpc', 'module', 'm')] string $module = '',
-        #[Option('Namespace gốc (thay cho --module)', 'namespace')] string $namespace = '',
-        #[Option('Thư mục ghi file (thay cho --module)', 'output', 'o')] string $path = '',
-        #[Option('Thư mục tìm file import', 'include', 'I')] array $include = [],
-        #[Option('Chỉ in ra màn hình, không ghi file', 'dry-run')] bool $dryRun = false,
-    ): int {
-        $io = new SymfonyStyle($input, $output);
+    #[Argument('File .proto (các file import sẽ được sinh kèm)')]
+    private array $files;
 
-        if ($module !== '') {
-            $module = Str::studly($module);
-            $namespace = $namespace !== '' ? $namespace : "Ryra\\Modules\\$module\\Grpc";
-            $path = $path !== '' ? $path : base_path('modules/' . Str::snake($module) . '/src/Grpc');
+    #[Option('Module chứa class sinh ra, vd Billing => Ryra\Modules\Billing\Grpc', 'm')]
+    private string $module = '';
+    
+    #[Option('Namespace gốc (thay cho --module)')]
+    private string $namespace = '';
+    
+    #[Option('Thư mục ghi file (thay cho --module)')]
+    private string $path = '';
+    
+    #[Option('Thư mục tìm file import', 'I')]
+    private array $include = [];
+    
+    #[Option('Chỉ in ra màn hình, không ghi file')]
+    private bool $dryRun = false;
+
+    public function handle(): void
+    {
+        if ($this->module !== '') {
+            $module = Str::studly($this->module);
+            $namespace = $this->namespace !== '' ? $this->namespace : "Ryra\\Modules\\$module\\Grpc";
+            $path = $this->path !== ''
+                ? $this->path
+                : base_path(join_paths('modules', Str::snake($module), 'src', 'Grpc'));
         }
-        if ($namespace === '' || $path === '') {
-            $io->error('Cần --module=<Tên module>, hoặc cả --namespace và --output.');
-            return Command::FAILURE;
+        if ($this->namespace === '' || $this->path === '') {
+            $this->error('Cần --module=<Tên module>, hoặc cả --namespace và --path.');
+            return;
         }
 
         try {
             $generated = (new DtoGenerator(
                 $namespace,
-                [...$include, ...(array) config('grpc.dto.include_paths', []), base_path()],
+                [
+                    ...$this->include,
+                    ...(array) config('grpc.dto.include_paths', []),
+                    base_path()
+                ],
             ))->generate($files);
         } catch (\Throwable $e) {
-            $io->error($e->getMessage());
-            return Command::FAILURE;
+            $this->error($e->getMessage());
+            return;
         }
 
-        if ($dryRun) {
+        if ($this->dryRun) {
             foreach ($generated as $file => $content) {
-                $io->section($file);
-                $output->writeln($content);
+                $this->section($file);
+                $this->line($content);
             }
-            return Command::SUCCESS;
+            return;
         }
 
         foreach ($generated as $file => $content) {
@@ -66,8 +77,7 @@ class DtoCommand extends Command
             \file_put_contents($target, $content);
         }
 
-        $io->listing(\array_keys($generated));
-        $io->success(\count($generated) . " file(s) generated in $path ($namespace)");
-        return Command::SUCCESS;
+        $this->listing(\array_keys($generated));
+        $this->success(\count($generated) . " file(s) generated in $path ($namespace)");
     }
 }

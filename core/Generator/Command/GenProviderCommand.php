@@ -2,20 +2,46 @@
 
 namespace Ryra\Core\Generator\Command;
 
-use Symfony\Component\Console\Attribute\Argument;
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
+use Ryra\Core\Console\Attributes\AsCommand;
 use Ryra\Core\Generator\GeneratorCommand;
+use Ryra\Core\Console\Attributes\Argument;
+use Ryra\Core\Console\Attributes\Option;
+use Ryra\Core\Console\Command;
 
-#[AsCommand(name: 'gen:provider', description: 'Generate a new ServiceProvider file')]
+#[AsCommand(
+    name: 'gen:provider',
+    description: 'Generate a new ServiceProvider file'
+)]
 class GenProviderCommand extends GeneratorCommand
 {
-    protected function stubName(): string     { return 'provider'; }
-    protected function subFolder(): string    { return 'Providers'; }
-    protected function fileSuffix(): string   { return 'ServiceProvider'; }
-    protected function moduleSection(): string { return 'providers'; }
+    #[Argument('Provider name, e.g. User, Payment')]
+    private string $name = '';
+    
+    #[Option('The module the provider belongs to')]
+    private string $module = '';
+
+    #[Option('Overwrite the file if it already exists', 'f')]
+    private bool $force = false;
+
+    protected function stubName(): string
+    {
+        return 'provider';
+    }
+
+    protected function subFolder(): string
+    {
+        return 'Providers';
+    }
+
+    protected function fileSuffix(): string
+    {
+        return 'ServiceProvider';
+    }
+
+    protected function moduleSection(): string
+    {
+        return 'providers';
+    }
 
     protected function stripSuffix(string $name): string
     {
@@ -24,13 +50,8 @@ class GenProviderCommand extends GeneratorCommand
             : $name;
     }
 
-    public function __invoke(
-        InputInterface $input,
-        OutputInterface $output,
-        #[Argument(description: 'Provider name, e.g. User, Payment')] string $name = '',
-        #[Option(description: 'The module the provider belongs to', name: 'module')] string $module = '',
-        #[Option(description: 'Overwrite the file if it already exists', name: 'force', shortcut: 'f')] bool $force = false,
-    ): int {
-        return $this->generate($name, $module, $force, $input, $output);
+    public function handle(): void
+    {
+        $this->generate($this->name, $this->module, $this->force);
     }
 }

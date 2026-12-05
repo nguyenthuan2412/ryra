@@ -2,18 +2,15 @@
 
 namespace Ryra\Core\Pest\Commands;
 
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Output\ConsoleOutput;
+use Ryra\Core\Console\Attributes\AsCommand;
+use Ryra\Core\Console\Attributes\Option;
 use Ryra\Core\Module\ModuleManager;
 use Ryra\Core\Container\Inject;
+use Ryra\Core\Console\Command;
+use Ryra\Core\App;
 use Pest\TestSuite;
 use Pest\Kernel;
 use Pest\Panic;
-use Ryra\Core\App;
 
 #[AsCommand(
     name: 'test',
@@ -27,33 +24,29 @@ class TestCommand extends Command
     #[Inject]
     protected App $app;
 
-    public function __invoke(
-        InputInterface $input,
-        OutputInterface $output,
-        #[Option('Run only the tests belonging to the given module.', 'module', 'M')] string $module = ''
-    ): int
+    #[Option('Run only the tests belonging to the given module.', 'M')]
+    protected string $module;
+
+    #[Option('Specify the color mode for the output.', 'C')]
+    protected string $colors = 'always';
+
+    public function handle(): void
     {
-        $module = $this->modules->get($module);
-        if (!$module) {
-            $output->writeln('Module not found');
-            return Command::FAILURE;
-        }
+        $module = $this->modules->get($this->module);
 
         $folderTest = join_paths($module->getPath(), 'tests');
         $arguments = ['pest', $folderTest];
 
         $testSuite = TestSuite::getInstance($this->app->root(), $folderTest);
-        $isDecorated = $input->getParameterOption('--colors', 'always') !== 'never';
+        $isDecorated = $this->colors !== 'never';
         $output = new ConsoleOutput(ConsoleOutput::VERBOSITY_NORMAL, $isDecorated);
 
         try {
-            $kernel = Kernel::boot($testSuite, $input, $output);
+            $kernel = Kernel::boot($testSuite, $this->input, $output);
             $kernel->handle($arguments, $arguments);
             $kernel->terminate();
-            return Command::SUCCESS;
         } catch (\Throwable|\Error $e) {
             Panic::with($e);
-            return Command::FAILURE;
         }
     }
 }

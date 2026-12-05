@@ -2,15 +2,12 @@
 
 namespace Ryra\Core\Grpc\Command;
 
-use Ryra\Core\Container\Inject;
-use Ryra\Core\Grpc\ProtoGenerator;
+use Ryra\Core\Console\Attributes\AsCommand;
 use Ryra\Core\Grpc\Server\ServiceRegistry;
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Style\SymfonyStyle;
+use Ryra\Core\Console\Attributes\Option;
+use Ryra\Core\Grpc\ProtoGenerator;
+use Ryra\Core\Container\Inject;
+use Ryra\Core\Console\Command;
 
 #[AsCommand(
     name: 'grpc:proto',
@@ -19,36 +16,42 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class ExportProtoCommand extends Command
 {
     #[Inject('grpc.registry')]
-    protected ServiceRegistry $registry;
+    private ServiceRegistry $registry;
 
-    public function __invoke(
-        InputInterface $input,
-        OutputInterface $output,
-        #[Option('Thư mục xuất file .proto', 'output', 'o')] string $path = '',
-        #[Option('Chỉ in ra màn hình, không ghi file', 'dry-run')] bool $dryRun = false,
-    ): int {
-        $io = new SymfonyStyle($input, $output);
-        $path = $path !== '' ? $path : (string) config('grpc.proto.output', base_path('proto'));
+    #[Option('Thư mục xuất file .proto', 'output', 'o')]
+    private string $path = '';
+
+    #[Option('Chỉ in ra màn hình, không ghi file')]
+    private bool $dryRun = false;
+
+    public function handle(): void
+    {
+        $path = $this->path !== ''
+            ? $this->path
+            : config('grpc.proto.output', base_path('proto'));
 
         try {
-            $files = (new ProtoGenerator((array) config('grpc.proto.options', [])))
-                ->generate(\array_values($this->registry->all(true)), (array) config('grpc.messages', []));
+            $files = (new ProtoGenerator(config('grpc.proto.options', [])))
+                ->generate(
+                    \array_values($this->registry->all(true)),
+                    config('grpc.messages', [])
+                );
         } catch (\Throwable $e) {
-            $io->error($e->getMessage());
-            return Command::FAILURE;
+            $this->error($e->getMessage());
+            return;
         }
 
         if ($files === []) {
-            $io->warning('No gRPC service registered. Add classes to `grpc_services` in your *.module.php or config/grpc.php.');
-            return Command::SUCCESS;
+            $this->warning('No gRPC service registered. Add classes to `grpc_services` in your *.module.php or config/grpc.php.');
+            return;
         }
 
-        if ($dryRun) {
+        if ($this->dryRun) {
             foreach ($files as $name => $content) {
-                $io->section($name);
-                $output->writeln($content);
+                $this->section($name);
+                $this->line($content);
             }
-            return Command::SUCCESS;
+            return;
         }
 
         if (!\is_dir($path)) {
@@ -58,8 +61,8 @@ class ExportProtoCommand extends Command
             \file_put_contents(\rtrim($path, '/') . '/' . $name, $content);
         }
 
-        $io->listing(\array_keys($files));
-        $io->success('Exported ' . \count($files) . " proto file(s) to $path");
-        return Command::SUCCESS;
+        $this->listing(\array_keys($files));
+        $this->success('Exported ' . \count($files) . " proto file(s) to $path");
+        return;
     }
 }

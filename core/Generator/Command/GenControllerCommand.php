@@ -2,20 +2,45 @@
 
 namespace Ryra\Core\Generator\Command;
 
-use Symfony\Component\Console\Attribute\Argument;
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
+use Ryra\Core\Console\Attributes\AsCommand;
 use Ryra\Core\Generator\GeneratorCommand;
+use Ryra\Core\Console\Attributes\Option;
+use Ryra\Core\Console\Command;
 
-#[AsCommand(name: 'gen:controller', description: 'Generate a new Controller file')]
+#[AsCommand(
+    name: 'gen:controller',
+    description: 'Generate a new Controller file'
+)]
 class GenControllerCommand extends GeneratorCommand
 {
-    protected function stubName(): string     { return 'controller'; }
-    protected function subFolder(): string    { return 'Controllers'; }
-    protected function fileSuffix(): string   { return 'Controller'; }
-    protected function moduleSection(): string { return 'controllers'; }
+    #[Argument('Controller name, e.g. User, agent-tour')]
+    private string $name = '';
+
+    #[Option('The module the controller belongs to')]
+    private string $module = '';
+
+    #[Option('Overwrite the file if it already exists', 'f')]
+    private bool $force = false;
+
+    protected function stubName(): string
+    {
+        return 'controller';
+    }
+
+    protected function subFolder(): string
+    {
+        return 'Controllers';
+    }
+
+    protected function fileSuffix(): string
+    {
+        return 'Controller';
+    }
+
+    protected function moduleSection(): string
+    {
+        return 'controllers';
+    }
 
     protected function stripSuffix(string $name): string
     {
@@ -29,13 +54,8 @@ class GenControllerCommand extends GeneratorCommand
         return ['prefix' => 'api/' . $this->toPlural(strtolower($baseName))];
     }
 
-    public function __invoke(
-        InputInterface $input,
-        OutputInterface $output,
-        #[Argument(description: 'Controller name, e.g. User, agent-tour')] string $name = '',
-        #[Option(description: 'The module the controller belongs to', name: 'module')] string $module = '',
-        #[Option(description: 'Overwrite the file if it already exists', name: 'force', shortcut: 'f')] bool $force = false,
-    ): int {
-        return $this->generate($name, $module, $force, $input, $output);
+    public function handle(): void
+    {
+        $this->generate($this->name, $this->module, $this->force);
     }
 }

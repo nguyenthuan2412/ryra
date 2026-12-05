@@ -55,9 +55,6 @@ class Pool implements \Ryra\Core\Contracts\Pool\Pool
         try {
             $this->factory->reset($connection);
         } catch (\Throwable $throwable) {
-            // Connection hỏng tới mức không reset được thì không đẩy lại vào pool,
-            // nhưng vẫn phải trả slot lại. Nếu không, mỗi lần như vậy pool mất đứt
-            // một connection và sau max_connections lần thì cạn vĩnh viễn.
             $this->discard($connection);
             Log::error((string) $throwable);
             return;

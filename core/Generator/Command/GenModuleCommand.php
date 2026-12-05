@@ -2,31 +2,31 @@
 
 namespace Ryra\Core\Generator\Command;
 
-use Symfony\Component\Console\Attribute\Argument;
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Style\SymfonyStyle;
+use Ryra\Core\Console\Attributes\AsCommand;
+use Ryra\Core\Console\Attributes\Argument;
+use Ryra\Core\Console\Attributes\Option;
+use Ryra\Core\Console\Command;
 use Ryra\Core\App;
 
 #[AsCommand(name: 'gen:module', description: 'Scaffold a new module')]
 class GenModuleCommand extends Command
 {
-    public function __invoke(
-        InputInterface $input,
-        OutputInterface $output,
-        #[Argument(description: 'Module name, e.g. tour, booking, new_feature')] string $name = '',
-        #[Option(description: 'Display name shown in module config', name: 'display')] string $display = '',
-        #[Option(description: 'Overwrite if module already exists', name: 'force', shortcut: 'f')] bool $force = false,
-    ): int {
-        $io = new SymfonyStyle($input, $output);
-        $io->title('Gen Module');
+    #[Argument('Module name, e.g. tour, booking, new_feature')]
+    private string $name = '';
+
+    #[Option('Display name shown in module config')]
+    private string $display = '';
+
+    #[Option('Overwrite if module already exists', 'f')]
+    private bool $force = false;
+
+    public function handle(): void
+    {
+        $this->title('Gen Module');
 
         if (empty($name)) {
-            $io->error('Name is required. Usage: php vietiso gen:module <name>');
-            return self::FAILURE;
+            $this->error('Name is required. Usage: php vietiso gen:module <name>');
+            return;
         }
 
         $moduleKey   = strtolower($name);
@@ -35,8 +35,8 @@ class GenModuleCommand extends Command
         $moduleFile  = join_paths($root, "$moduleKey.module.php");
 
         if (file_exists($moduleFile) && !$force) {
-            $io->error(["Module \"$moduleKey\" already exists.", 'Use --force to overwrite.']);
-            return self::FAILURE;
+            $this->error(["Module \"$moduleKey\" already exists.", 'Use --force to overwrite.']);
+            return;
         }
 
         if (!is_dir($root)) {
@@ -47,19 +47,19 @@ class GenModuleCommand extends Command
             'displayName' => $displayName,
         ]));
 
-        $io->success("Created: $moduleFile");
-        return self::SUCCESS;
+        $this->success("Created: $moduleFile");
     }
 
     private function loadStub(string $name): string
     {
-        return file_get_contents(__DIR__ . '/../Stubs/' . $name . '.stub');
+        $fileName = join_paths(__DIR__, '..', 'Stubs', "$name.stub");
+        return file_get_contents($fileName);
     }
 
     private function applyReplacements(string $stub, array $replacements): string
     {
         foreach ($replacements as $key => $value) {
-            $stub = str_replace('{{' . $key . '}}', $value, $stub);
+            $stub = str_replace("{{$key}}", $value, $stub);
         }
         return $stub;
     }

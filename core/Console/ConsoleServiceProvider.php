@@ -4,16 +4,18 @@ namespace Ryra\Core\Console;
 
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Output\ConsoleOutput;
 use Ryra\Core\Container\ServiceProvider;
 
 class ConsoleServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton('console.input', Input::class);
+        $this->app->singleton('console.input', ArgvInput::class);
         $this->app->alias('console.input', InputInterface::class);
 
-        $this->app->singleton('console.output', Output::class);
+        $this->app->singleton('console.output', ConsoleOutput::class);
         $this->app->alias('console.output', OutputInterface::class);
 
         $this->app->singleton(

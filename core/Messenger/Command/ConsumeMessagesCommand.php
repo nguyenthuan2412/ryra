@@ -2,15 +2,14 @@
 
 namespace Ryra\Core\Messenger\Command;
 
-use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Style\SymfonyStyle;
 use Ryra\Core\Messenger\Handler\MessageHandlerResolverInterface;
 use Ryra\Core\Messenger\Transport\TransportFactory;
+use Ryra\Core\Console\Attributes\AsCommand;
 use Ryra\Core\Contracts\Config\Repository;
+use Ryra\Core\Console\Attributes\Option;
 use Ryra\Core\Messenger\Worker;
 use Ryra\Core\Container\Inject;
+use Ryra\Core\Console\Command;
 
 /**
  * php ryra messenger:consume [--workers=4] [--connection=amqp] [--queue=a --queue=b] [--concurrency=1]
@@ -36,53 +35,55 @@ class ConsumeMessagesCommand extends Command
     #[Inject()]
     private MessageHandlerResolverInterface $handlerResolver;
 
-    public function __invoke(
-        SymfonyStyle $io,
-        #[Option('Số tiến trình worker')] int $workers = 1,
-        #[Option('Kết nối trong config/messenger.php (mặc định messenger.default)')] string $connection = '',
-        #[Option('Queue cần nghe (lặp lại để nghe nhiều queue)')] array $queue = [],
-        #[Option('Số job một worker chạy cùng lúc')] int $concurrency = 1,
-    ): int {
-        $connection = $connection !== '' ? $connection : (string) $this->config->get('messenger.default');
+    #[Option('Số tiến trình worker')]
+    private int $workers = 1;
+
+    #[Option('Kết nối trong config/messenger.php (mặc định messenger.default)')]
+    private string $connection = '';
+
+    #[Option('Queue cần nghe (lặp lại để nghe nhiều queue)')]
+    private array $queue = [];
+
+    #[Option('Số job một worker chạy cùng lúc')]
+    private int $concurrency = 1;
+
+    public function handle(): void
+    {
+        $connection = $this->connection !== '' ? $this->connection : $this->config->get('messenger.default');
         $settings = (array) $this->config->get("messenger.connections.{$connection}", []);
         if ($settings === []) {
-            $io->error("Không có kết nối \"{$connection}\" trong config/messenger.php.");
-
-            return Command::FAILURE;
+            $this->error("Không có kết nối \"{$connection}\" trong config/messenger.php.");
+            return;
         }
-        $queues = array_values(array_filter($queue)) ?: array_values(array_filter([(string) ($settings['queue'] ?? '')]));
-        $workers = max(1, $workers);
-        $concurrency = max(1, $concurrency);
 
-        $io->writeln("<info>Messenger</info> kết nối <comment>{$connection}</comment>, queue <comment>"
+        $queues = array_values(array_filter($this->queue)) ?: array_values(array_filter([(string) ($settings['queue'] ?? '')]));
+        $workers = max(1, $this->workers);
+        $concurrency = max(1, $this->concurrency);
+
+        $this->line("<info>Messenger</info> kết nối <comment>{$connection}</comment>, queue <comment>"
             . (implode(', ', $queues) ?: 'mặc định') . "</comment>, <comment>{$workers}</comment> worker × <comment>{$concurrency}</comment> job. Ctrl+C để dừng.");
 
         $consume = function (?\Swoole\Process\Pool $pool = null) use ($connection, $queues, $concurrency) {
-            // Mỗi tiến trình tự tạo transport (socket không dùng chung được giữa các tiến trình).
             $transport = $this->transportFactory->createTransport($connection);
             $worker = new Worker($transport, $this->handlerResolver, $concurrency, $queues);
             if ($pool !== null) {
-                // Pool giữ SIGTERM: khi pool dừng, workerRunning = false -> worker xử lý nốt job đang chạy rồi thoát.
-                $worker->stopWhen(fn () => !$pool->workerRunning);
+                $worker->stopWhen(static fn () => !$pool->workerRunning);
             }
             $worker->run();
         };
 
         if ($workers === 1) {
             $consume();
-
-            return Command::SUCCESS;
+            return;
         }
 
         $pool = new \Swoole\Process\Pool($workers, SWOOLE_IPC_NONE, 0, true);
-        $pool->on('WorkerStart', function (\Swoole\Process\Pool $pool, int $id) use ($consume, $io) {
+        $pool->on('WorkerStart', function (\Swoole\Process\Pool $pool, int $id) use ($consume) {
             \Swoole\Runtime::enableCoroutine(SWOOLE_HOOK_ALL);
-            @cli_set_process_title('php ryra messenger:consume worker #' . $id);
-            $io->writeln("  worker <comment>#{$id}</comment> (pid " . getmypid() . ') đã chạy');
+            @cli_set_process_title("php ryra messenger:consume worker #$id");
+            $this->line("  worker <comment>#{$id}</comment> (pid " . getmypid() . ') đã chạy');
             $consume($pool);
         });
         $pool->start();
-
-        return Command::SUCCESS;
     }
 }

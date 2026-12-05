@@ -2,12 +2,9 @@
 
 namespace Ryra\Core\Generator;
 
-use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\Console\Command\Command;
 use Ryra\Core\Module\ModuleManager;
 use Ryra\Core\Container\Inject;
+use Ryra\Core\Console\Command;
 use Ryra\Core\App;
 
 abstract class GeneratorCommand extends Command
@@ -34,24 +31,23 @@ abstract class GeneratorCommand extends Command
         return null;
     }
 
-    protected function generate(string $name, string $module, bool $force, InputInterface $input, OutputInterface $output): int
+    protected function generate(string $name, string $module, bool $force): void
     {
-        $io = new SymfonyStyle($input, $output);
-        $io->title(ucwords(str_replace(':', ' ', $this->getName())));
+        $this->title(ucwords(str_replace(':', ' ', $this->getName())));
 
         if (empty($name)) {
-            $io->error('Name is required. Usage: php vietiso ' . $this->getName() . ' <name> --module=<module>');
-            return self::FAILURE;
+            $this->error("Name is required. Usage: php ryra {$this->getName()} <name> --module=<module>");
+            return;
         }
 
         if (empty($module)) {
-            $io->error('Module is required. Use --module=<module> to specify the target module.');
-            return self::FAILURE;
+            $this->error('Module is required. Use --module=<module> to specify the target module.');
+            return;
         }
 
         if (!$this->modules->has($module)) {
-            $io->error("Module \"$module\" does not exist.");
-            return self::FAILURE;
+            $this->error("Module \"$module\" does not exist.");
+            return;
         }
 
         $baseName    = $this->toPascalCase($this->stripSuffix($name));
@@ -66,7 +62,7 @@ abstract class GeneratorCommand extends Command
             'module'    => $moduleClass,
         ], $this->extraReplacements($baseName, $moduleClass, $module));
 
-        $io->table(
+        $this->table(
             ['Option', 'Value'],
             [
                 ['Class',   $baseName . $this->fileSuffix()],
@@ -77,43 +73,42 @@ abstract class GeneratorCommand extends Command
         );
 
         $content = $this->applyReplacements($this->loadStub($this->stubName()), $replacements);
-        $result  = $this->writeFile($path, $content, $force, $io);
+        $this->writeFile($path, $content, $force);
 
         if ($result === Command::SUCCESS && $this->moduleSection() !== null) {
             $moduleFile = join_paths(App::root(), 'modules', $module, $module . '.module.php');
-            $fqcn       = $namespace . '\\' . $baseName . $this->fileSuffix();
+            $fqcn       = "$namespace\\$baseName{$this->fileSuffix()}";
             $editor     = new ModuleFileEditor();
             if ($editor->addEntry($moduleFile, $this->moduleSection(), $fqcn)) {
-                $io->success("Registered in " . basename($moduleFile));
+                $this->success("Registered in " . basename($moduleFile));
             } else {
-                $io->warning("Could not auto-register in {$module}.module.php — add manually.");
+                $this->warning("Could not auto-register in {$module}.module.php — add manually.");
             }
         }
-
-        return $result;
     }
 
     protected function loadStub(string $name): string
     {
-        return file_get_contents(__DIR__ . '/Stubs/' . $name . '.stub');
+        $fileName = join_paths(__DIR__, 'Stubs', "$name.stub");
+        return file_get_contents($fileName);
     }
 
     protected function applyReplacements(string $stub, array $replacements): string
     {
         foreach ($replacements as $key => $value) {
-            $stub = str_replace('{{' . $key . '}}', $value, $stub);
+            $stub = str_replace("{{$key}}", $value, $stub);
         }
         return $stub;
     }
 
-    protected function writeFile(string $path, string $content, bool $force, SymfonyStyle $io): int
+    protected function writeFile(string $path, string $content, bool $force): void
     {
         if (file_exists($path) && !$force) {
-            $io->error([
+            $this->error([
                 "File already exists: $path",
                 'Use --force to overwrite.',
             ]);
-            return Command::FAILURE;
+            return;
         }
 
         $dir = dirname($path);
@@ -122,13 +117,16 @@ abstract class GeneratorCommand extends Command
         }
 
         file_put_contents($path, $content);
-        $io->success("Created: $path");
-        return Command::SUCCESS;
+        $this->success("Created: $path");
     }
 
     protected function toPascalCase(string $value): string
     {
-        return implode('', array_map(fn($w) => ucfirst(strtolower($w)), preg_split('/[-_\s]+/', $value)));
+        $words = array_map(
+            static fn($w) => ucfirst(strtolower($w)),
+            preg_split('/[-_\s]+/', $value)
+        );
+        return implode('', $words);
     }
 
     protected function toPlural(string $value): string
