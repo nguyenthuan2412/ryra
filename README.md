@@ -22,17 +22,33 @@ Framework có sẵn: HTTP/WebSocket server, Socket.IO, ORM + Query Builder, Vali
 
 ## 1. Yêu cầu hệ thống
 
-- PHP **8.3+** (Docker dùng 8.5)
-- Extension: `swoole` (5.1+, Docker dùng 6.2), `mbstring`, `ffi`, `intl`, `zip`, `pdo_mysql`, `redis` (nếu dùng Redis)
+- PHP **8.5+** (Docker dùng 8.5)
+- Extension: `swoole` (5.1+, Docker dùng 6.2), `mbstring`, `ffi`, `intl`, `zip`, `gd`, `pdo_mysql`, `redis` (nếu dùng Redis)
 - Composer 2
 - MySQL / MariaDB (nếu dùng database)
 - Redis (tuỳ chọn: cache, session, queue)
 
-> Cách dễ nhất là dùng Docker (mục 2.2), image đã cài sẵn các extension cần thiết.
+> Cách dễ nhất là dùng Docker (mục 2.3), image đã cài sẵn các extension cần thiết.
 
 ## 2. Cài đặt
 
-### 2.1. Chạy trực tiếp trên máy
+### 2.1. Cài bằng Composer (khuyến nghị)
+
+```bash
+composer create-project ryra/ryra my-app
+cd my-app
+```
+
+Nếu package chưa được publish lên Packagist, trỏ Composer tới repo VCS:
+
+```bash
+composer create-project ryra/ryra my-app \
+  --repository='{"type":"vcs","url":"https://github.com/nguyenthuan2412/ryra.git"}'
+```
+
+Composer tự tải `ryra/core`, chạy script `post-create-project-cmd` để copy `.env.example` → `.env`, sau đó bạn chỉnh `.env` theo mục 3.
+
+### 2.2. Cài từ mã nguồn
 
 ```bash
 git clone <repo-url> my-app
@@ -41,7 +57,7 @@ composer install
 cp .env.example .env   # nếu chưa có file mẫu thì tự tạo .env theo mục 3
 ```
 
-### 2.2. Chạy bằng Docker
+### 2.3. Chạy bằng Docker
 
 Stack gồm 3 service:
 
@@ -64,6 +80,47 @@ php ryra serve
 ```
 
 Container mở cổng `9090`, nên đặt `APP_PORT=9090` trong `.env`.
+
+### 2.4. Phát hành package lên Packagist (dành cho maintainer)
+
+Framework tách thành 2 package Composer độc lập:
+
+| Package | Repo | Vai trò |
+|---|---|---|
+| `ryra/core` | https://github.com/nguyenthuan2412/ryra-core | Mã nguồn framework |
+| `ryra/ryra` | https://github.com/nguyenthuan2412/ryra | Skeleton ứng dụng (`composer create-project`) |
+
+Để cài được bằng `composer require ryra/core`, mỗi `composer.json` cần khai báo tối thiểu:
+
+- `name` (dạng `vendor/package`, viết thường)
+- `description`, `license`, `type` (`library` cho core, `project` cho skeleton)
+- `autoload` (`psr-4` + `files` cho core)
+- `require` (và `require-dev` nếu cần)
+
+Quy trình phát hành:
+
+```bash
+# Trong repo ryra-core
+git tag v1.0.0
+git push origin v1.0.0
+
+# Trong repo ryra (skeleton)
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Sau đó vào https://packagist.org/packages/submit, nhập URL repo GitHub để đăng ký package. Packagist tự đồng bộ tag và có thể bật webhook để cập nhật khi push tag mới.
+
+Khi đã có tag, đổi yêu cầu trong skeleton từ `dev-main` sang phiên bản ổn định:
+
+```json
+"require": {
+    "php": ">=8.5",
+    "ryra/core": "^1.0"
+}
+```
+
+> Trước khi có tag (hoặc với repo private), giữ khối `repositories` kiểu `vcs` trong `composer.json` và `minimum-stability: dev` như hiện tại để Composer tìm thấy `ryra/core`.
 
 ## 3. Cấu hình `.env`
 
