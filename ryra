@@ -1,12 +1,12 @@
 #!/usr/bin/env php
 <?php
 
+use Ryra\Core\Http\Middleware\HandleException;
 use Ryra\Core\Container\ServiceProviderManager;
 use Ryra\Core\Middleware\ConvertEmptyStringsToNull;
 use Ryra\Core\Middleware\MiddlewareCollection;
 use Ryra\Core\Middleware\TrimStrings;
 use Ryra\Core\Middleware\HandleCors;
-use Ryra\Core\Http\Middleware\HandleException;
 use Ryra\Core\App;
 
 require __DIR__ . '/vendor/autoload.php';
