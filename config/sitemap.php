@@ -2,7 +2,7 @@
 
 use Ryra\Core\SEOTool\Sitemap\Frequency;
 
-$base = rtrim((string) env('APP_URL', 'https://pinxa.cloud'), '/');
+$base = rtrim((string) env('APP_URL'), '/');
 $lastmod = time();
 
 return [
@@ -12,8 +12,6 @@ return [
 
     'pretty' => false,
 
-    // Sitemap được core (Ryra\Core\SEOTool\Sitemap) render và ghi ra file.
-    // PageController chỉ phục vụ file đó và tự tạo lại khi quá 24 giờ.
     'urls' => [
         [
             'loc' => $base . '/',
