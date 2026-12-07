@@ -4,7 +4,7 @@ use Ryra\Core\Image\Modifiers\Cover;
 use Ryra\Core\Image\Modifiers\ToWebp;
 
 return [
-    'driver' => \Intervention\Image\Drivers\Gd\Driver::class,
+    'driver' => 'auto',
 
     'options' => [],
 
