@@ -1,10 +1,9 @@
 <?php
 
-use Godruoyi\Snowflake\SwooleSequenceResolver;
 use Ryra\Core\Date\Date;
 
 return [
-    'resolver' => SwooleSequenceResolver::class,
+    'resolver' => 'memory', // or redis
 
     'datacenter' => -1,
 
