@@ -81,4 +81,4 @@ If you discover a security vulnerability in Ryra, please report it privately thr
 
 ## License
 
-Ryra is open-source software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Ryra is open-source software licensed under the [MIT license](LICENSE).
