@@ -1,436 +1,84 @@
-# Ryra Framework
+<p align="center">
+  <a href="https://ryra.cloud" target="_blank"><img src=".github/logo.svg" width="236" alt="Ryra"></a>
+</p>
 
-Ryra là một PHP framework chạy trên **Swoole** (server chạy liên tục, hỗ trợ coroutine), tổ chức code theo **module**. Route, middleware và validate được khai báo bằng **PHP 8 attributes**.
+<p align="center">
+  <a href="https://ryra.cloud"><img src="https://img.shields.io/badge/docs-ryra.cloud-dc1f45" alt="Documentation"></a>
+  <a href="https://packagist.org/packages/ryra/ryra"><img src="https://img.shields.io/badge/packagist-ryra%2Fryra-f28d1a" alt="Packagist"></a>
+  <img src="https://img.shields.io/badge/php-%3E%3D8.5-777bb4" alt="PHP 8.5+">
+  <img src="https://img.shields.io/badge/swoole-%3E%3D6.2-0f6db0" alt="Swoole 6.2+">
+  <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="License: MIT">
+</p>
 
-Framework có sẵn: HTTP/WebSocket server, Socket.IO, ORM + Query Builder, ValidatedDTO, Auth/JWT, Cache/Redis, Mail, Twig view, Excel, PDF, xử lý ảnh, sinh API docs (OpenAPI), tích hợp AI (OpenAI / Claude / Gemini), v.v.
+## About Ryra
 
----
+Ryra is a high-performance PHP framework for APIs and backend services, built on [Swoole](https://wiki.swoole.com/en/). Your application boots once, stays in memory and serves many requests at the same time, with database, cache and HTTP calls running on coroutines.
 
-## Mục lục
+You still write plain, readable PHP. Ryra takes care of the rest:
 
-1. [Yêu cầu hệ thống](#1-yêu-cầu-hệ-thống)
-2. [Cài đặt](#2-cài-đặt)
-3. [Cấu hình `.env`](#3-cấu-hình-env)
-4. [Chạy ứng dụng](#4-chạy-ứng-dụng)
-5. [Cấu trúc thư mục](#5-cấu-trúc-thư-mục)
-6. [Bắt đầu nhanh: tạo module đầu tiên](#6-bắt-đầu-nhanh-tạo-module-đầu-tiên)
-7. [Các lệnh CLI](#7-các-lệnh-cli)
-8. [Tài liệu chi tiết](#8-tài-liệu-chi-tiết)
-9. [Lưu ý khi dùng Swoole](#9-lưu-ý-khi-dùng-swoole)
+- [Attribute routing](https://ryra.cloud/en/docs/routing): routes, groups and middleware declared directly on your controllers.
+- [Modules](https://ryra.cloud/en/docs/modules): every feature in its own folder, discovered automatically.
+- [A service container](https://ryra.cloud/en/docs/container) with singleton, scoped and transient lifetimes.
+- [Validated DTOs](https://ryra.cloud/en/docs/validation): input is checked before your code runs.
+- [An ORM and query builder](https://ryra.cloud/en/docs/database) with relations, casts and pagination.
+- [Queues](https://ryra.cloud/en/docs/queues), [events](https://ryra.cloud/en/docs/events), [cache](https://ryra.cloud/en/docs/cache) and [mail](https://ryra.cloud/en/docs/mail).
+- Realtime with [WebSockets, Socket.IO](https://ryra.cloud/en/docs/websockets) and [gRPC](https://ryra.cloud/en/docs/grpc).
+- [AI integrations](https://ryra.cloud/en/docs/ai) for OpenAI, Claude and Gemini, with streaming and tool calling.
 
----
+## Getting Started
 
-## 1. Yêu cầu hệ thống
-
-- PHP **8.5+** (Docker dùng 8.5)
-- Extension: `swoole` (5.1+, Docker dùng 6.2), `mbstring`, `ffi`, `intl`, `zip`, `gd`, `pdo_mysql`, `redis` (nếu dùng Redis)
-- Composer 2
-- MySQL / MariaDB (nếu dùng database)
-- Redis (tuỳ chọn: cache, session, queue)
-
-> Cách dễ nhất là dùng Docker (mục 2.3), image đã cài sẵn các extension cần thiết.
-
-## 2. Cài đặt
-
-### 2.1. Cài bằng Composer (khuyến nghị)
+Ryra requires PHP 8.5+ with the `swoole` (6.2+), `mbstring`, `ffi`, `intl`, `zip` and `pdo_mysql` extensions, and Composer 2.
 
 ```bash
-composer create-project ryra/ryra my-app
+composer create-project ryra/ryra my-app dev-main
 cd my-app
+php ryra serve --watch
 ```
 
-Nếu package chưa được publish lên Packagist, trỏ Composer tới repo VCS:
+Open [http://localhost:9090/example](http://localhost:9090/example) to see the example module. Ryra has no stable release yet, so keep `dev-main` at the end of the command.
 
-```bash
-composer create-project ryra/ryra my-app \
-  --repository='{"type":"vcs","url":"https://github.com/nguyenthuan2412/ryra.git"}'
-```
-
-Composer tự tải `ryra/core`, chạy script `post-create-project-cmd` để copy `.env.example` → `.env`, sau đó bạn chỉnh `.env` theo mục 3.
-
-### 2.2. Cài từ mã nguồn
-
-```bash
-git clone <repo-url> my-app
-cd my-app
-composer install
-cp .env.example .env   # nếu chưa có file mẫu thì tự tạo .env theo mục 3
-```
-
-### 2.3. Chạy bằng Docker
-
-Stack gồm 3 service:
-
-| Service | Image | Container | Ghi chú |
-|---|---|---|---|
-| `php` | `phpswoole/swoole:6.2.5-php8.5` | `ryra` | Swoole 6.2, PHP 8.5, cổng `APP_PORT` |
-| `nginx` | `nginx:1.30-alpine` (stable) | `ryra-nginx` | Reverse proxy HTTP/WebSocket → `php:APP_PORT`, cổng `NGINX_PORT` |
-| `mysql` | `mysql:9.7` (LTS) | `ryra-mysql` | Data lưu ở volume `mysql-data`, file `.sql` trong `docker/database/mysql/9.7/initdb` chạy lúc khởi tạo lần đầu |
-
-Copy `.env.example` thành `.env` (đã có sẵn `PHP_VERSION`, `MYSQL_VERSION`, `NGINX_VERSION`, `COMPOSER_VERSION`, `DB_*`...). `DB_HOST` phải là `mysql` (tên service), `DB_USERNAME` không được là `root`.
-
-Sau đó:
-
-```bash
-cp .env.example .env
-docker compose up -d --build
-docker exec -it ryra bash            # vào container
-composer install
-php ryra serve
-```
-
-Container mở cổng `9090`, nên đặt `APP_PORT=9090` trong `.env`.
-
-### 2.4. Phát hành package lên Packagist (dành cho maintainer)
-
-Framework tách thành 2 package Composer độc lập:
-
-| Package | Repo | Vai trò |
-|---|---|---|
-| `ryra/core` | https://github.com/nguyenthuan2412/ryra-core | Mã nguồn framework |
-| `ryra/ryra` | https://github.com/nguyenthuan2412/ryra | Skeleton ứng dụng (`composer create-project`) |
-
-Để cài được bằng `composer require ryra/core`, mỗi `composer.json` cần khai báo tối thiểu:
-
-- `name` (dạng `vendor/package`, viết thường)
-- `description`, `license`, `type` (`library` cho core, `project` cho skeleton)
-- `autoload` (`psr-4` + `files` cho core)
-- `require` (và `require-dev` nếu cần)
-
-Quy trình phát hành:
-
-```bash
-# Trong repo ryra-core
-git tag v1.0.0
-git push origin v1.0.0
-
-# Trong repo ryra (skeleton)
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-Sau đó vào https://packagist.org/packages/submit, nhập URL repo GitHub để đăng ký package. Packagist tự đồng bộ tag và có thể bật webhook để cập nhật khi push tag mới.
-
-Khi đã có tag, đổi yêu cầu trong skeleton từ `dev-main` sang phiên bản ổn định:
-
-```json
-"require": {
-    "php": ">=8.5",
-    "ryra/core": "^1.0"
-}
-```
-
-> Trước khi có tag (hoặc với repo private), giữ khối `repositories` kiểu `vcs` trong `composer.json` và `minimum-stability: dev` như hiện tại để Composer tìm thấy `ryra/core`.
-
-## 3. Cấu hình `.env`
-
-Các giá trị cấu hình nằm trong thư mục [config/](config/) và đọc từ `.env` qua hàm `env()`. File `.env` mẫu tối thiểu:
-
-```dotenv
-APP_NAME=Ryra
-APP_ENV=local
-APP_DEBUG=true
-APP_URL=http://localhost:9090
-APP_HOST=0.0.0.0
-APP_PORT=9090
-APP_TIMEZONE=Asia/Ho_Chi_Minh
-APP_LOCALE=vi
-APP_FALLBACK_LOCALE=en
-APP_KEY=                       # chuỗi ngẫu nhiên, dùng để mã hoá session/cookie
-
-# Database
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=ryra
-DB_USERNAME=root
-DB_PASSWORD=
-
-# Redis (tuỳ chọn)
-REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
-
-# Cache / Session
-CACHE_STORE=database           # hoặc redis
-SESSION_DRIVER=file
-
-# Mail (tuỳ chọn)
-MAIL_MAILER=smtp
-MAIL_HOST=
-MAIL_PORT=
-MAIL_USERNAME=
-MAIL_PASSWORD=
-MAIL_FROM_ADDRESS=
-MAIL_FROM_NAME=
-
-# AI (tuỳ chọn)
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-GEMINI_API_KEY=
-```
-
-Các tích hợp khác (S3/MinIO, RabbitMQ, Elasticsearch, ...) có biến riêng, xem file tương ứng trong [config/](config/).
-
-**Chọn loại server** trong [config/app.php](config/app.php), mục `swoole.default`:
-- `websocket` (mặc định): HTTP + WebSocket
-- `http`: chỉ HTTP
-
-## 4. Chạy ứng dụng
-
-```bash
-# Khởi động server
-php ryra serve
-
-# Chế độ dev: tự reload khi sửa file
-php ryra serve --watch    # hoặc -W
-```
-
-Mở trình duyệt tại `http://localhost:<APP_PORT>/example` để xem module mẫu.
-
-- Log của Swoole: `storage/vietiso/logs/swoole.log`
-- File tĩnh: đặt trong `storage/public/`, truy cập qua `/public/...`
-
-## 5. Cấu trúc thư mục
-
-```
-.
-├── ryra                  # File chạy chính (CLI + khai báo middleware toàn cục)
-├── config/               # File cấu hình (app, database, cache, mail, ...)
-├── core/                 # Mã nguồn framework (namespace Ryra\Core)
-│   ├── Guide/            # Tài liệu hướng dẫn chi tiết (xem mục 8)
-│   ├── providers.php     # Danh sách service provider của core
-│   └── ...
-├── modules/              # Code ứng dụng, mỗi tính năng là một module
-│   └── example/          # Module mẫu
-├── lang/                 # File dịch đa ngôn ngữ
-├── storage/              # Cache, log, file public
-└── docker/               # Dockerfile và cấu hình môi trường
-```
-
-### Quy tắc module
-
-Mỗi module nằm trong `modules/{ten_module}/` và có namespace `Ryra\Modules\{TenModule}\...`. Code đặt trong `src/`; autoload tự ánh xạ namespace sang thư mục (xem [core/autoload_modules.php](core/autoload_modules.php)):
-
-```
-Ryra\Modules\UserProfile\Controllers\UserController
-  → modules/user_profile/src/Controllers/UserController.php
-```
-
-```
-modules/{ten_module}/
-├── {ten_module}.module.php   # Khai báo module: controllers, providers, middlewares
-├── src/
-│   ├── Controllers/
-│   ├── DTOs/
-│   ├── Models/
-│   ├── Services/
-│   ├── Repositories/
-│   ├── Middlewares/
-│   ├── Providers/
-│   └── Enums/
-├── views/                    # Template Twig
-└── tests/                    # Test Pest của module
-```
-
-## 6. Bắt đầu nhanh: tạo module đầu tiên
-
-Ví dụ tạo module `book` có API trả về danh sách sách.
-
-**Bước 1. Sinh module**
-
-```bash
-php ryra gen:module book
-```
-
-**Bước 2. Sinh controller, DTO, model**
-
-```bash
-php ryra gen:controller Book --module=book
-php ryra gen:dto StoreBook --module=book
-php ryra gen:model Book --module=book
-```
-
-Controller và provider được tự động đăng ký vào `book.module.php`.
-
-**Bước 3. Viết controller**
+## A Quick Look
 
 ```php
-<?php
-
-namespace Ryra\Modules\Book\Controllers;
-
-use Ryra\Core\Http\JsonResponse;
-use Ryra\Core\Http\Response;
-use Ryra\Core\Route\Attributes\Get;
-use Ryra\Core\Route\Attributes\Group;
-use Ryra\Core\Route\Attributes\Post;
-use Ryra\Modules\Book\DTOs\StoreBookDTO;
-
-#[Group(prefix: 'api/books', name: 'books.')]
-class BookController
+#[Group(prefix: 'example', name: 'example.')]
+class ExampleController
 {
-    #[Get(uri: '/', name: 'index')]
-    public function index(): JsonResponse
+    public function __construct(protected GreetingService $greeting) {}
+
+    // GET /example/hello/{name}
+    #[Get(uri: 'hello/{name}', name: 'hello')]
+    public function hello(string $name): JsonResponse
     {
-        return Response::json(['data' => []]);
+        return Response::json(['message' => $this->greeting->greet($name)]);
     }
 
-    #[Get(uri: '{id:\d+}', name: 'show')]
-    public function show(int $id): JsonResponse
+    // POST /example/greet: the DTO is validated before the method runs
+    #[Post(uri: 'greet', name: 'greet')]
+    public function greet(GreetDTO $dto): JsonResponse
     {
-        return Response::json(['id' => $id]);
-    }
-
-    #[Post(uri: '/', name: 'store')]
-    public function store(StoreBookDTO $dto): JsonResponse
-    {
-        // $dto đã được validate; nếu dữ liệu sai, framework tự trả lỗi
-        return Response::json(['title' => $dto->title], 201);
+        return Response::json(['message' => $this->greeting->greet($dto->name)]);
     }
 }
 ```
 
-**Bước 4. Khai báo validate trong DTO**
+This controller ships in [`modules/example`](modules/example). Copy that folder to start your own module.
 
-```php
-<?php
+## Learning Ryra
 
-namespace Ryra\Modules\Book\DTOs;
+The [Ryra documentation](https://ryra.cloud) is available in [English](https://ryra.cloud/en/docs), [Tiếng Việt](https://ryra.cloud/vi/docs), [简体中文](https://ryra.cloud/zh/docs) and [日本語](https://ryra.cloud/ja/docs). Start with [First Steps](https://ryra.cloud/en/docs/first-steps), which builds a small API one step at a time, then follow the guide in order.
 
-use Ryra\Core\ValidatedDTO\Rules\IsRequired;
-use Ryra\Core\ValidatedDTO\Rules\IsString;
-use Ryra\Core\ValidatedDTO\Rules\Max;
-use Ryra\Core\ValidatedDTO\ValidatedDTO;
+News and release notes are published on the [Ryra blog](https://ryra.cloud/en/blog).
 
-class StoreBookDTO extends ValidatedDTO
-{
-    #[IsRequired]
-    #[IsString]
-    #[Max(255)]
-    public $title;
-}
-```
+## Contributing
 
-**Bước 5. Khởi động lại server và gọi thử**
+Contributions are welcome. Please [open an issue](https://github.com/nguyenthuan2412/ryra/issues) to report a bug or discuss a change before sending a pull request.
 
-```bash
-php ryra serve
-curl http://localhost:9090/api/books
-curl -X POST http://localhost:9090/api/books \
-  -H 'Content-Type: application/json' -H 'Accept: application/json' \
-  -d '{"title":"Dế Mèn"}'
-```
+The framework itself lives in [ryra/core](https://github.com/nguyenthuan2412/ryra-core). This repository is the application skeleton used by `composer create-project`.
 
-> Swoole giữ code trong bộ nhớ, nên sau khi sửa code cần khởi động lại server, hoặc chạy với `--watch`.
+## Security Vulnerabilities
 
-> Client gọi API nên luôn gửi header `Accept: application/json`, để lỗi validate được trả về dạng JSON (status 422). Nếu thiếu header này, framework có thể redirect thay vì trả JSON.
+If you discover a security vulnerability in Ryra, please report it privately through [GitHub security advisories](https://github.com/nguyenthuan2412/ryra/security/advisories/new) instead of opening a public issue.
 
-Xem thêm module mẫu đầy đủ (có service, provider, view Twig) tại [modules/example/](modules/example/).
+## License
 
-## 7. Các lệnh CLI
-
-Chạy `php ryra list` để xem toàn bộ lệnh.
-
-| Lệnh | Mô tả |
-|------|-------|
-| `php ryra serve [-W]` | Khởi động server (`-W` / `--watch`: tự reload khi sửa file) |
-| `php ryra gen:module <tên>` | Tạo module mới |
-| `php ryra gen:controller <tên> --module=<m>` | Tạo controller |
-| `php ryra gen:dto <tên> --module=<m>` | Tạo ValidatedDTO |
-| `php ryra gen:model <tên> --module=<m>` | Tạo model |
-| `php ryra gen:middleware <tên> --module=<m>` | Tạo middleware |
-| `php ryra gen:provider <tên> --module=<m>` | Tạo service provider |
-| `php ryra gen:mail <tên> --module=<m>` | Tạo class Mailable |
-| `php ryra test --module=<m>` | Chạy test Pest trong `modules/<m>/tests` |
-
-Các lệnh `gen:*` có thêm tuỳ chọn `-f` / `--force` để ghi đè file đã tồn tại.
-
-## 8. Tài liệu chi tiết
-
-Hướng dẫn chi tiết từng phần nằm trong [core/Guide/](core/Guide/).
-
-### Xây dựng API / trang web
-
-| Chủ đề | File |
-|--------|------|
-| Tạo module, các khoá trong `.module.php` | [module.md](core/Guide/module.md) |
-| Controller & route (`#[Group]`, `#[Get]`, `#[Post]`, ...) | [controller.md](core/Guide/controller.md) |
-| Đọc dữ liệu request (query, body, header, file upload, ...) | [request.md](core/Guide/request.md) |
-| Trả response: JSON, view, redirect, download, stream, lỗi HTTP | [response.md](core/Guide/response.md) |
-| DTO & toàn bộ rule validate | [dto.md](core/Guide/dto.md) |
-| Middleware (toàn cục / module / group / route) | [middleware.md](core/Guide/middleware.md) |
-| Session, flash, old input | [session.md](core/Guide/session.md) |
-| Sinh URL, URL theo tên route, signed URL | [url.md](core/Guide/url.md) |
-
-### Dữ liệu
-
-| Chủ đề | File |
-|--------|------|
-| Model, quan hệ, accessor/mutator, soft delete | [model.md](core/Guide/model.md) |
-| Query Builder, raw query, transaction | [query-database.md](core/Guide/query-database.md) |
-| Phân trang theo số trang / theo con trỏ | [pagination.md](core/Guide/pagination.md) |
-| Cache (database / file / redis) & Redis | [cache.md](core/Guide/cache.md) |
-| Lưu trữ file (local / S3 / MinIO), lưu file upload | [filesystem.md](core/Guide/filesystem.md) |
-
-### Nền tảng & tiện ích
-
-| Chủ đề | File |
-|--------|------|
-| Container, Service Provider, dependency injection | [container.md](core/Guide/container.md) |
-| Cấu hình, `.env`, môi trường, hàm helper toàn cục | [config.md](core/Guide/config.md) |
-| Event & listener | [event.md](core/Guide/event.md) |
-| Ghi log | [log.md](core/Guide/log.md) |
-| Gửi mail (SMTP / SendGrid / Mailtrap, Mailable, đính kèm) | [mail.md](core/Guide/mail.md) |
-| Gọi API bên ngoài (HTTP Client) | [http-client.md](core/Guide/http-client.md) |
-| gRPC server/client, tự sinh `.proto` từ class PHP | [grpc.md](core/Guide/grpc.md) |
-| Đa ngôn ngữ | [translation.md](core/Guide/translation.md) |
-| Collection, Arr, Str, Date | [collection.md](core/Guide/collection.md) |
-| Tổng hợp nhanh: Hash, Snowflake, Context, Mail | [services.md](core/Guide/services.md) |
-
-Tài liệu riêng của một số package:
-
-- AI (chat, streaming, tool calling, RAG, embedding): [core/AI/README.md](core/AI/README.md)
-- Auth: [core/Auth/README.md](core/Auth/README.md)
-
-### Middleware toàn cục và service provider
-
-Khai báo trong file [ryra](ryra):
-
-```php
-App::getInstance()
-    ->setBasePath(__DIR__)
-    ->withMiddleware(static function (MiddlewareCollection $middlewares): void {
-        $middlewares->use([
-            HandleCors::class,
-            HandleException::class,
-            // thêm middleware toàn cục tại đây
-        ]);
-    })
-    ->withProviders(static function (ServiceProviderManager $providers): void {
-        // $providers->register(AppServiceProvider::class);
-    })
-    ->start();
-```
-
-> **Lưu ý:** file `ryra` hiện đang dùng `Ryra\Modules\Common\Middlewares\LogRequest` và `SetLocaleFromHeader`, nhưng repo chưa có module `common`. Hãy tạo module `common` chứa 2 middleware này, hoặc xoá 2 dòng đó khỏi `ryra`. Nếu không, request sẽ báo lỗi không tìm thấy class.
-
-## 9. Lưu ý khi dùng Swoole
-
-Ứng dụng chạy liên tục trong bộ nhớ, không khởi động lại sau mỗi request như PHP-FPM:
-
-- **Không lưu dữ liệu riêng của từng request vào biến `static` hay singleton.** Dữ liệu đó sẽ bị dùng chung giữa các request và giữa các người dùng. Hãy dùng `Context` hoặc service đăng ký dạng `scoped` (xem [container.md](core/Guide/container.md)).
-- **Service phải được đăng ký trong provider thì mới inject được.** Container không tự tạo class chưa đăng ký: tham số đó nhận `null`, dẫn tới `TypeError`.
-- **Sửa code xong phải khởi động lại server**, hoặc chạy với `--watch` khi dev.
-- Không dùng `exit()` / `die()` trong code xử lý request.
-- I/O (DB, Redis, HTTP client) chạy theo coroutine nhờ `SWOOLE_HOOK_ALL`. Không dùng hàm blocking không được hook.
-
-## 10. Khác biệt cần nhớ nếu bạn quen Laravel
-
-| | Laravel | Ryra |
-|---|---------|------|
-| Toán tử trong `where` | `where('price', '>', 100)` | `where('price', 100, '>')` (toán tử ở **cuối**) |
-| Toán tử trong `join` | `join('b', 'a.id', '=', 'b.a_id')` | `join('b', 'a.id', 'b.a_id')` (toán tử ở cuối, mặc định `=`) |
-| Khai báo route | File `routes/*.php` | Attribute `#[Get]`, `#[Post]`, ... trên controller |
-| Validate | `FormRequest` / `$request->validate()` | `ValidatedDTO` với attribute rule |
-| Dependency injection | Tự tạo mọi class | Chỉ inject được class đã đăng ký trong provider |
-| Vòng đời | Mỗi request khởi động lại | Server chạy liên tục (Swoole), singleton dùng chung cho mọi request |
+Ryra is open-source software licensed under the [MIT license](https://opensource.org/licenses/MIT).
