@@ -9,6 +9,7 @@ use Ryra\Core\Middleware\TrimStrings;
 use Ryra\Core\Middleware\HandleCors;
 use Ryra\Core\App;
 
+require __DIR__ . '/vendor/ryra/core/src/helpers.php';
 require __DIR__ . '/vendor/autoload.php';
 
 $status = App::getInstance()
